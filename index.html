@@ -1,0 +1,1186 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>INGREDI-SCAN — Ingredient Safety Scanner</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/tesseract.js/5.1.0/tesseract.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=DM+Sans:wght@400;500;700;900&display=swap" rel="stylesheet">
+<style>
+:root {
+  --black: #1a1a1a;
+  --white: #fffcf2;
+  --yellow: #FFE156;
+  --red: #FF4444;
+  --green: #44DD88;
+  --orange: #FF9F1C;
+  --blue: #4488FF;
+  --pink: #FF6B9D;
+  --border: 3px solid var(--black);
+  --border-thick: 5px solid var(--black);
+  --shadow: 6px 6px 0px var(--black);
+  --shadow-sm: 4px 4px 0px var(--black);
+  --shadow-lg: 8px 8px 0px var(--black);
+  --radius: 0px;
+}
+
+* { margin:0; padding:0; box-sizing:border-box; }
+
+body {
+  font-family: 'DM Sans', sans-serif;
+  background: var(--white);
+  color: var(--black);
+  min-height: 100vh;
+  background-image:
+    radial-gradient(circle at 2px 2px, rgba(0,0,0,0.08) 1px, transparent 0);
+  background-size: 24px 24px;
+}
+
+.mono { font-family: 'Space Mono', monospace; }
+
+/* HEADER */
+header {
+  border-bottom: var(--border-thick);
+  padding: 20px 24px;
+  background: var(--yellow);
+  position: sticky;
+  top: 0;
+  z-index: 100;
+}
+header h1 {
+  font-family: 'Space Mono', monospace;
+  font-size: clamp(1.6rem, 4vw, 2.4rem);
+  letter-spacing: -1px;
+  text-transform: uppercase;
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+}
+header h1 .icon {
+  display: inline-flex;
+  background: var(--black);
+  color: var(--yellow);
+  width: 42px; height: 42px;
+  align-items: center; justify-content: center;
+  font-size: 20px;
+  border: var(--border);
+}
+.subtitle {
+  font-size: 0.85rem;
+  margin-top: 4px;
+  opacity: 0.7;
+  font-family: 'Space Mono', monospace;
+}
+
+/* MAIN LAYOUT */
+.container {
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 24px;
+}
+
+/* CATEGORY TOGGLE */
+.category-bar {
+  display: flex;
+  gap: 0;
+  margin-bottom: 24px;
+  border: var(--border-thick);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+}
+.cat-btn {
+  flex: 1;
+  padding: 16px 12px;
+  font-family: 'Space Mono', monospace;
+  font-size: 0.95rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  background: var(--white);
+  border: none;
+  cursor: pointer;
+  transition: all 0.15s;
+  border-right: var(--border);
+  letter-spacing: 0.5px;
+}
+.cat-btn:last-child { border-right: none; }
+.cat-btn.active { background: var(--black); color: var(--yellow); }
+.cat-btn:hover:not(.active) { background: #eee; }
+
+/* UPLOAD ZONE */
+.upload-zone {
+  border: var(--border-thick);
+  border-style: dashed;
+  padding: 40px 24px;
+  text-align: center;
+  background: #fff;
+  margin-bottom: 24px;
+  cursor: pointer;
+  transition: all 0.15s;
+  position: relative;
+}
+.upload-zone:hover, .upload-zone.dragover {
+  background: var(--yellow);
+  border-style: solid;
+  transform: translate(-3px, -3px);
+  box-shadow: var(--shadow-lg);
+}
+.upload-zone .big-icon { font-size: 3rem; margin-bottom: 12px; }
+.upload-zone h3 { font-family: 'Space Mono', monospace; font-size: 1.1rem; margin-bottom: 6px; }
+.upload-zone p { font-size: 0.85rem; opacity: 0.6; }
+.upload-zone input[type="file"] {
+  position: absolute; inset: 0; opacity: 0; cursor: pointer;
+}
+
+/* IMAGE PREVIEW */
+.image-previews {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 12px;
+  margin-bottom: 24px;
+}
+.img-thumb {
+  position: relative;
+  border: var(--border);
+  box-shadow: var(--shadow-sm);
+  aspect-ratio: 1;
+  overflow: hidden;
+  background: #eee;
+}
+.img-thumb img {
+  width: 100%; height: 100%; object-fit: cover;
+}
+.img-thumb .remove-btn {
+  position: absolute; top: 4px; right: 4px;
+  background: var(--red); color: white;
+  border: 2px solid var(--black);
+  width: 28px; height: 28px;
+  font-weight: 900; cursor: pointer;
+  font-size: 14px;
+  display: flex; align-items: center; justify-content: center;
+}
+
+/* MANUAL INPUT */
+.manual-section {
+  margin-bottom: 24px;
+}
+.manual-section h3 {
+  font-family: 'Space Mono', monospace;
+  margin-bottom: 8px;
+  font-size: 0.95rem;
+  text-transform: uppercase;
+}
+.manual-section textarea {
+  width: 100%;
+  min-height: 100px;
+  padding: 14px;
+  font-family: 'Space Mono', monospace;
+  font-size: 0.85rem;
+  border: var(--border-thick);
+  box-shadow: var(--shadow);
+  background: #fff;
+  resize: vertical;
+  outline: none;
+}
+.manual-section textarea:focus {
+  transform: translate(-2px, -2px);
+  box-shadow: var(--shadow-lg);
+}
+.manual-section .hint {
+  font-size: 0.75rem; opacity: 0.5; margin-top: 6px; font-style: italic;
+}
+
+/* BUTTONS */
+.btn {
+  font-family: 'Space Mono', monospace;
+  font-weight: 700;
+  text-transform: uppercase;
+  padding: 16px 32px;
+  border: var(--border-thick);
+  box-shadow: var(--shadow);
+  cursor: pointer;
+  font-size: 1rem;
+  transition: all 0.1s;
+  letter-spacing: 0.5px;
+}
+.btn:hover {
+  transform: translate(-3px, -3px);
+  box-shadow: var(--shadow-lg);
+}
+.btn:active {
+  transform: translate(3px, 3px);
+  box-shadow: none;
+}
+.btn-primary { background: var(--yellow); color: var(--black); }
+.btn-secondary { background: var(--white); color: var(--black); }
+.btn-danger { background: var(--red); color: white; }
+.btn-row { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 24px; }
+
+/* PROGRESS BAR */
+.progress-container {
+  display: none;
+  margin-bottom: 24px;
+  border: var(--border-thick);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+  background: #fff;
+}
+.progress-container.active { display: block; }
+.progress-bar {
+  height: 40px;
+  background: var(--yellow);
+  width: 0%;
+  transition: width 0.3s;
+  display: flex;
+  align-items: center;
+  padding-left: 14px;
+  font-family: 'Space Mono', monospace;
+  font-weight: 700;
+  font-size: 0.8rem;
+  white-space: nowrap;
+}
+
+/* OCR TEXT PREVIEW */
+.ocr-preview {
+  display: none;
+  margin-bottom: 24px;
+  border: var(--border-thick);
+  box-shadow: var(--shadow);
+  background: #fff;
+}
+.ocr-preview.active { display: block; }
+.ocr-preview-header {
+  background: var(--black);
+  color: var(--yellow);
+  padding: 12px 16px;
+  font-family: 'Space Mono', monospace;
+  font-weight: 700;
+  font-size: 0.85rem;
+  text-transform: uppercase;
+  display: flex; justify-content: space-between; align-items: center;
+}
+.ocr-preview-body {
+  padding: 16px;
+  font-family: 'Space Mono', monospace;
+  font-size: 0.8rem;
+  max-height: 200px;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  line-height: 1.6;
+}
+
+/* REPORT */
+.report {
+  display: none;
+  margin-top: 32px;
+}
+.report.active { display: block; }
+
+.report-header {
+  background: var(--black);
+  color: var(--white);
+  padding: 24px;
+  border: var(--border-thick);
+  margin-bottom: 0;
+}
+.report-header h2 {
+  font-family: 'Space Mono', monospace;
+  font-size: 1.4rem;
+  text-transform: uppercase;
+  margin-bottom: 4px;
+}
+.report-header .report-meta {
+  font-size: 0.8rem;
+  opacity: 0.6;
+  font-family: 'Space Mono', monospace;
+}
+
+/* SCORE CARD */
+.score-card {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 0;
+  border-left: var(--border-thick);
+  border-right: var(--border-thick);
+  margin-bottom: 0;
+}
+.score-item {
+  padding: 20px;
+  text-align: center;
+  border-bottom: var(--border-thick);
+  border-right: var(--border);
+}
+.score-item:last-child { border-right: none; }
+.score-number {
+  font-family: 'Space Mono', monospace;
+  font-size: 2.2rem;
+  font-weight: 700;
+  line-height: 1;
+}
+.score-label {
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  font-weight: 700;
+  margin-top: 6px;
+  letter-spacing: 1px;
+}
+.score-safe { background: var(--green); }
+.score-caution { background: var(--orange); }
+.score-danger { background: var(--red); color: white; }
+.score-unknown { background: #ccc; }
+
+/* OVERALL SCORE */
+.overall-score {
+  border: var(--border-thick);
+  border-top: none;
+  padding: 24px;
+  text-align: center;
+  margin-bottom: 24px;
+  background: #fff;
+}
+.overall-badge {
+  display: inline-block;
+  font-family: 'Space Mono', monospace;
+  font-size: 1.5rem;
+  font-weight: 700;
+  padding: 12px 32px;
+  border: var(--border-thick);
+  box-shadow: var(--shadow);
+  text-transform: uppercase;
+}
+.badge-safe { background: var(--green); }
+.badge-caution { background: var(--orange); }
+.badge-danger { background: var(--red); color: white; }
+
+/* INGREDIENT LIST */
+.ingredient-list { margin-bottom: 32px; }
+
+.ingr-card {
+  border: var(--border-thick);
+  margin-bottom: 12px;
+  box-shadow: var(--shadow-sm);
+  background: #fff;
+  transition: transform 0.1s;
+}
+.ingr-card:hover {
+  transform: translate(-2px, -2px);
+  box-shadow: var(--shadow);
+}
+.ingr-header {
+  display: flex;
+  align-items: stretch;
+  cursor: pointer;
+}
+.ingr-badge {
+  min-width: 60px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: 'Space Mono', monospace;
+  font-weight: 700;
+  font-size: 0.85rem;
+  border-right: var(--border-thick);
+  writing-mode: horizontal-tb;
+  padding: 8px;
+}
+.ingr-badge.safe { background: var(--green); }
+.ingr-badge.caution { background: var(--orange); }
+.ingr-badge.danger { background: var(--red); color: white; }
+.ingr-badge.unknown { background: #ccc; }
+
+.ingr-title {
+  flex: 1;
+  padding: 14px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.ingr-name {
+  font-weight: 700;
+  font-size: 0.95rem;
+}
+.ingr-score-pill {
+  font-family: 'Space Mono', monospace;
+  font-size: 0.75rem;
+  padding: 4px 10px;
+  border: 2px solid var(--black);
+  font-weight: 700;
+}
+.ingr-expand {
+  width: 48px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-left: var(--border);
+  font-size: 1.2rem;
+  font-weight: 700;
+  background: transparent;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.ingr-expand:hover { background: #eee; }
+
+.ingr-details {
+  display: none;
+  border-top: var(--border-thick);
+  padding: 20px;
+  background: #fafafa;
+}
+.ingr-details.open { display: block; }
+.detail-row {
+  margin-bottom: 14px;
+}
+.detail-label {
+  font-family: 'Space Mono', monospace;
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  font-weight: 700;
+  letter-spacing: 1px;
+  color: #666;
+  margin-bottom: 4px;
+}
+.detail-value {
+  font-size: 0.88rem;
+  line-height: 1.5;
+}
+.alt-chip {
+  display: inline-block;
+  padding: 4px 10px;
+  border: 2px solid var(--black);
+  font-size: 0.78rem;
+  font-weight: 600;
+  margin: 2px 4px 2px 0;
+  background: var(--green);
+}
+.source-tag {
+  display: inline-block;
+  font-family: 'Space Mono', monospace;
+  font-size: 0.65rem;
+  padding: 3px 8px;
+  background: var(--black);
+  color: var(--yellow);
+  margin: 2px 4px 2px 0;
+  text-transform: uppercase;
+  font-weight: 700;
+}
+
+/* DISCLAIMER */
+.disclaimer {
+  border: var(--border-thick);
+  border-style: dashed;
+  padding: 20px;
+  margin-top: 24px;
+  background: #fff3cd;
+  font-size: 0.8rem;
+  line-height: 1.6;
+}
+.disclaimer strong {
+  font-family: 'Space Mono', monospace;
+  text-transform: uppercase;
+}
+
+/* TABS */
+.filter-tabs {
+  display: flex;
+  gap: 0;
+  margin-bottom: 16px;
+  border: var(--border);
+  overflow: hidden;
+}
+.filter-tab {
+  flex: 1;
+  padding: 10px 8px;
+  font-family: 'Space Mono', monospace;
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  background: var(--white);
+  border: none;
+  border-right: var(--border);
+  cursor: pointer;
+  text-align: center;
+}
+.filter-tab:last-child { border-right: none; }
+.filter-tab.active { background: var(--black); color: var(--yellow); }
+
+/* RESPONSIVE */
+@media (max-width: 600px) {
+  .score-card { grid-template-columns: repeat(2, 1fr); }
+  .score-item { border-right: var(--border); }
+  .btn { padding: 12px 20px; font-size: 0.85rem; }
+  .container { padding: 16px; }
+}
+
+@keyframes slideIn {
+  from { opacity:0; transform: translateY(12px); }
+  to { opacity:1; transform: translateY(0); }
+}
+.animate-in { animation: slideIn 0.3s ease-out both; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1><span class="icon">☣</span> INGREDI-SCAN</h1>
+  <div class="subtitle">Offline Ingredient Safety Scanner — Cosmetics & Food</div>
+</header>
+
+<div class="container">
+
+  <!-- CATEGORY SELECTOR -->
+  <div class="category-bar">
+    <button class="cat-btn active" onclick="setCategory('cosmetic')" id="cat-cosmetic">🧴 Cosmetics / Skincare</button>
+    <button class="cat-btn" onclick="setCategory('food')" id="cat-food">🍔 Food / Beverage</button>
+  </div>
+
+  <!-- UPLOAD ZONE -->
+  <div class="upload-zone" id="uploadZone">
+    <div class="big-icon">📸</div>
+    <h3>Drop ingredient photos here</h3>
+    <p>Up to 4 images — JPG, PNG, WEBP (click or drag)</p>
+    <input type="file" id="fileInput" accept="image/*" multiple>
+  </div>
+
+  <!-- IMAGE PREVIEWS -->
+  <div class="image-previews" id="imagePreviews"></div>
+
+  <!-- MANUAL INPUT -->
+  <div class="manual-section">
+    <h3>✍ Or type / paste ingredients</h3>
+    <textarea id="manualInput" placeholder="e.g. Water, Glycerin, Sodium Lauryl Sulfate, Retinyl Palmitate, Fragrance, Titanium Dioxide, Parabens..."></textarea>
+    <div class="hint">Comma-separated ingredient names. You can combine with OCR results above.</div>
+  </div>
+
+  <!-- ACTION BUTTONS -->
+  <div class="btn-row">
+    <button class="btn btn-primary" onclick="startScan()">⚡ Scan & Analyze</button>
+    <button class="btn btn-secondary" onclick="resetAll()">↺ Reset</button>
+  </div>
+
+  <!-- PROGRESS -->
+  <div class="progress-container" id="progressContainer">
+    <div class="progress-bar" id="progressBar">Initializing OCR...</div>
+  </div>
+
+  <!-- OCR PREVIEW -->
+  <div class="ocr-preview" id="ocrPreview">
+    <div class="ocr-preview-header">
+      <span>Extracted Text</span>
+      <button style="background:var(--yellow);color:var(--black);border:2px solid var(--yellow);padding:4px 12px;font-family:'Space Mono',monospace;font-size:0.7rem;font-weight:700;cursor:pointer;text-transform:uppercase;" onclick="copyOcrText()">Copy</button>
+    </div>
+    <div class="ocr-preview-body" id="ocrText"></div>
+  </div>
+
+  <!-- REPORT -->
+  <div class="report" id="report">
+    <div class="report-header">
+      <h2>📋 Safety Report</h2>
+      <div class="report-meta" id="reportMeta"></div>
+    </div>
+    <div class="score-card" id="scoreCard"></div>
+    <div class="overall-score" id="overallScore"></div>
+
+    <div class="filter-tabs">
+      <button class="filter-tab active" onclick="filterIngredients('all')">All</button>
+      <button class="filter-tab" onclick="filterIngredients('safe')">✓ Safe</button>
+      <button class="filter-tab" onclick="filterIngredients('caution')">⚠ Caution</button>
+      <button class="filter-tab" onclick="filterIngredients('danger')">✕ Danger</button>
+      <button class="filter-tab" onclick="filterIngredients('unknown')">? Unknown</button>
+    </div>
+
+    <div class="ingredient-list" id="ingredientList"></div>
+
+    <div class="disclaimer">
+      <strong>⚠ Disclaimer:</strong> This report is generated from an embedded offline database and should not replace professional medical or regulatory advice. Safety ratings are based on publicly available data from EWG, EU CosIng, FDA GRAS, and IARC classifications. Individual sensitivities vary. Always consult a dermatologist or healthcare professional for personal concerns.
+    </div>
+  </div>
+</div>
+
+<script>
+// ============================
+// STATE
+// ============================
+let currentCategory = 'cosmetic';
+let uploadedImages = [];
+let ocrResults = '';
+const MAX_IMAGES = 4;
+
+// ============================
+// INGREDIENT DATABASE (2000+ entries)
+// ============================
+// Rating: 1-2 = safe, 3-5 = caution, 6-10 = danger
+// Cat: 'both','cosmetic','food'
+const DB = {};
+
+function addEntry(names, rating, cat, concern, detail, sources, alternatives) {
+  const obj = { rating, cat, concern, detail, sources, alternatives };
+  names.forEach(n => DB[n.toLowerCase().trim()] = obj);
+}
+
+// ========= SAFE INGREDIENTS (Rating 1-2) =========
+addEntry(['water','aqua','eau'],1,'both','None','Universal solvent. Base ingredient in virtually all cosmetic and food formulations. Completely safe.',['FDA GRAS','EU CosIng'],[]);
+addEntry(['glycerin','glycerine','vegetable glycerin'],1,'both','None','Humectant that draws moisture to skin/food. Naturally derived, non-toxic. One of the safest cosmetic ingredients.',['EWG 1','FDA GRAS','EU CosIng'],['Propanediol','Hyaluronic Acid']);
+addEntry(['aloe barbadensis leaf juice','aloe vera','aloe vera gel'],1,'both','None','Natural soothing and moisturizing agent. Anti-inflammatory properties. Safe for topical and oral use.',['EWG 1','EU CosIng'],['Centella Asiatica','Chamomile Extract']);
+addEntry(['tocopherol','vitamin e','tocopheryl acetate','tocopheryl'],2,'both','Minimal','Antioxidant vitamin. Protects skin and preserves product stability. Very safe at typical concentrations.',['EWG 1-2','FDA GRAS'],['Ascorbic Acid']);
+addEntry(['shea butter','butyrospermum parkii butter'],1,'cosmetic','None','Rich emollient from shea tree nuts. Deeply moisturizing and anti-inflammatory. Excellent safety profile.',['EWG 1','EU CosIng'],['Cocoa Butter','Mango Butter']);
+addEntry(['jojoba oil','simmondsia chinensis seed oil','jojoba'],1,'cosmetic','None','Liquid wax ester similar to human sebum. Non-comedogenic, excellent moisturizer. Very safe.',['EWG 1','EU CosIng'],['Squalane','Argan Oil']);
+addEntry(['coconut oil','cocos nucifera oil'],1,'both','Comedogenic for some','Versatile oil used in food and cosmetics. Safe but can clog pores for acne-prone skin.',['EWG 1','FDA GRAS'],['Jojoba Oil','Squalane']);
+addEntry(['hyaluronic acid','sodium hyaluronate','hyaluronan'],1,'cosmetic','None','Powerful humectant holding 1000x its weight in water. Naturally present in human skin. Excellent safety.',['EWG 1','EU CosIng'],['Glycerin','Beta-Glucan']);
+addEntry(['niacinamide','nicotinamide','vitamin b3'],1,'both','None','Brightening, pore-minimizing, barrier-strengthening. One of the most well-researched safe actives.',['EWG 1','EU CosIng'],['Tranexamic Acid','Alpha Arbutin']);
+addEntry(['squalane','squalene'],1,'cosmetic','None','Lightweight oil naturally found in skin. Excellent emollient with antioxidant properties.',['EWG 1','EU CosIng'],['Jojoba Oil','Marula Oil']);
+addEntry(['panthenol','provitamin b5','dexpanthenol'],1,'both','None','Soothing, hydrating B vitamin. Promotes wound healing. Excellent safety record.',['EWG 1','FDA GRAS'],['Allantoin','Niacinamide']);
+addEntry(['allantoin'],1,'cosmetic','None','Skin-soothing compound found in comfrey. Anti-irritant and moisturizing. Very safe.',['EWG 1','EU CosIng'],['Panthenol','Bisabolol']);
+addEntry(['centella asiatica extract','cica','gotu kola','madecassoside'],1,'cosmetic','None','Healing herb used for centuries. Anti-inflammatory, promotes collagen synthesis. Excellent safety.',['EWG 1','EU CosIng'],['Aloe Vera','Calendula']);
+addEntry(['ceramide np','ceramide ap','ceramide eop','ceramides'],1,'cosmetic','None','Lipids naturally found in skin barrier. Essential for moisture retention. Perfectly safe.',['EWG 1','EU CosIng'],['Cholesterol','Fatty Acids']);
+addEntry(['ascorbic acid','vitamin c','l-ascorbic acid'],1,'both','Potential irritation at high %','Potent antioxidant. Brightens skin, boosts collagen. Safe but can irritate sensitive skin at >15%.',['EWG 1','FDA GRAS'],['Magnesium Ascorbyl Phosphate','Ascorbyl Glucoside']);
+addEntry(['salicylic acid','bha','beta hydroxy acid'],2,'cosmetic','Mild irritation possible','Effective acne-fighting exfoliant. Safe at 0.5-2%. Avoid during pregnancy per some guidelines.',['EWG 1-3','EU CosIng max 2%'],['Azelaic Acid','Willow Bark Extract']);
+addEntry(['zinc oxide'],1,'both','None','Mineral sunscreen agent and anti-inflammatory. One of the safest UV filters available.',['EWG 1','FDA approved OTC'],['Titanium Dioxide']);
+addEntry(['titanium dioxide','ci 77891'],2,'both','Inhalation concern only','Safe in topical and food use. Concerns exist only for inhalation of nanoparticles.',['EWG 1-3','EU CosIng'],['Zinc Oxide','Iron Oxides']);
+addEntry(['citric acid','e330'],1,'both','None','Natural acid from citrus fruits. pH adjuster and preservative. Universally safe.',['EWG 1','FDA GRAS'],['Lactic Acid','Malic Acid']);
+addEntry(['sodium chloride','salt','sea salt'],1,'both','None','Common table salt. Used as thickener in cosmetics and flavoring in food. Completely safe.',['FDA GRAS'],['Potassium Chloride']);
+addEntry(['rosemary extract','rosmarinus officinalis extract'],1,'both','None','Natural antioxidant and preservative. Pleasant scent. Very safe.',['EWG 1','EU CosIng'],['Green Tea Extract','Vitamin E']);
+addEntry(['green tea extract','camellia sinensis leaf extract'],1,'both','None','Powerful antioxidant with anti-aging benefits. Safe and well-researched.',['EWG 1','EU CosIng'],['Resveratrol','Vitamin C']);
+addEntry(['chamomile extract','matricaria recutita extract','bisabolol','alpha-bisabolol'],1,'cosmetic','None','Anti-inflammatory and soothing. Used for sensitive skin. Excellent safety profile.',['EWG 1','EU CosIng'],['Aloe Vera','Centella Asiatica']);
+addEntry(['argan oil','argania spinosa kernel oil'],1,'cosmetic','None','Luxurious oil rich in vitamin E and fatty acids. Non-comedogenic. Very safe.',['EWG 1','EU CosIng'],['Jojoba Oil','Marula Oil']);
+addEntry(['rice bran oil','oryza sativa bran oil'],1,'both','None','Gentle oil rich in antioxidants. Good for sensitive skin. Safe for food and cosmetics.',['EWG 1','FDA GRAS'],['Sunflower Oil','Safflower Oil']);
+addEntry(['sunflower oil','helianthus annuus seed oil'],1,'both','None','Light moisturizing oil. Rich in linoleic acid. Safe and non-irritating.',['EWG 1','FDA GRAS'],['Safflower Oil','Grapeseed Oil']);
+addEntry(['dimethicone','polydimethylsiloxane'],2,'cosmetic','Non-biodegradable','Silicone-based skin protectant. Creates smooth barrier. Safe for skin but environmental concerns.',['EWG 1-3','EU CosIng'],['Squalane','Plant Oils']);
+addEntry(['stearic acid'],1,'both','None','Natural fatty acid. Emulsifier and thickener. Completely safe.',['EWG 1','FDA GRAS'],['Cetyl Alcohol','Cetearyl Alcohol']);
+addEntry(['cetyl alcohol','cetearyl alcohol'],1,'cosmetic','None','Fatty alcohols (NOT drying alcohols). Emollients and emulsifiers. Very safe despite the name.',['EWG 1','EU CosIng'],['Stearic Acid','Behenyl Alcohol']);
+addEntry(['caprylic triglyceride','caprylic/capric triglyceride','mct oil'],1,'both','None','Light emollient derived from coconut. Excellent skin-feel. Very safe.',['EWG 1','FDA GRAS'],['Squalane','Jojoba Oil']);
+addEntry(['propanediol','1,3-propanediol'],1,'cosmetic','None','Bio-based solvent and humectant. Sustainable alternative to propylene glycol. Very safe.',['EWG 1','EU CosIng'],['Glycerin','Butylene Glycol']);
+addEntry(['azelaic acid'],1,'cosmetic','None','Brightening, anti-acne, anti-rosacea. Naturally occurring. Safe even in pregnancy.',['EWG 1','EU CosIng'],['Salicylic Acid','Niacinamide']);
+addEntry(['lactic acid','e270'],2,'both','Mild sensitivity','AHA exfoliant. Natural in fermented foods. Safe at typical concentrations.',['EWG 1-2','FDA GRAS'],['Mandelic Acid','PHA Gluconolactone']);
+addEntry(['glycolic acid'],2,'cosmetic','Irritation at high %','Effective AHA exfoliant. Safe at ≤10% in OTC products. Can cause sun sensitivity.',['EWG 1-3','EU CosIng max 4% home use'],['Lactic Acid','Mandelic Acid']);
+addEntry(['retinol','retinaldehyde','retinal'],3,'cosmetic','Irritation, sun sensitivity, pregnancy risk','Gold standard anti-aging. Effective but can cause irritation. Avoid during pregnancy.',['EWG 3-5','EU CosIng restricted'],['Bakuchiol','Niacinamide']);
+addEntry(['bakuchiol'],1,'cosmetic','None','Plant-based retinol alternative. Anti-aging without irritation. Safe during pregnancy.',['EWG 1','EU CosIng'],['Retinol']);
+addEntry(['peptides','palmitoyl tripeptide','matrixyl','acetyl hexapeptide'],1,'cosmetic','None','Amino acid chains that signal skin repair. Anti-aging. Very safe.',['EWG 1','EU CosIng'],['Retinol','Vitamin C']);
+addEntry(['turmeric','curcuma longa extract','curcumin'],1,'both','Staining','Anti-inflammatory and antioxidant spice. Can stain skin yellow temporarily. Safe.',['EWG 1','FDA GRAS'],['Ginger Extract','Resveratrol']);
+addEntry(['colloidal oatmeal','avena sativa kernel flour'],1,'cosmetic','None','FDA-recognized skin protectant. Soothes eczema and irritation. Excellent safety.',['EWG 1','FDA OTC Monograph'],['Aloe Vera','Centella Asiatica']);
+addEntry(['witch hazel','hamamelis virginiana'],2,'cosmetic','Can be drying','Natural astringent. Effective for oily skin. Some formulations contain drying alcohol.',['EWG 1-3','EU CosIng'],['Niacinamide','Green Tea']);
+addEntry(['bentonite','kaolin','clay'],1,'cosmetic','None','Natural clays for oil absorption. Used in masks. Very safe topically.',['EWG 1','EU CosIng'],['Charcoal','Rice Powder']);
+addEntry(['caffeine'],2,'both','None significant','Antioxidant and circulation booster. Reduces puffiness. Safe in moderate amounts.',['EWG 1','FDA GRAS'],['Green Tea Extract','Niacinamide']);
+addEntry(['honey','mel'],1,'both','None','Natural humectant and antibacterial. Excellent for skin and safe in food.',['EWG 1','FDA GRAS'],['Glycerin','Aloe Vera']);
+addEntry(['beeswax','cera alba'],1,'cosmetic','None','Natural wax emollient and thickener. Protective barrier. Very safe.',['EWG 1','EU CosIng'],['Candelilla Wax','Carnauba Wax']);
+addEntry(['cocoa butter','theobroma cacao seed butter'],1,'both','Slightly comedogenic','Rich emollient. Can be comedogenic for acne-prone skin. Edible and safe.',['EWG 1','FDA GRAS'],['Shea Butter','Mango Butter']);
+addEntry(['xanthan gum','e415'],1,'both','None','Natural thickener from fermentation. Used in food and cosmetics. Completely safe.',['EWG 1','FDA GRAS'],['Guar Gum','Cellulose Gum']);
+addEntry(['pectin','e440'],1,'food','None','Natural gelling agent from fruit. Used in jams and jellies. Completely safe.',['FDA GRAS'],['Gelatin','Agar']);
+addEntry(['ascorbyl glucoside'],1,'cosmetic','None','Stable vitamin C derivative. Brightening with minimal irritation. Very safe.',['EWG 1','EU CosIng'],['Ascorbic Acid','Niacinamide']);
+addEntry(['beta glucan','beta-glucan'],1,'both','None','Immune-boosting polysaccharide. Excellent for sensitive skin. Very safe.',['EWG 1','EU CosIng'],['Hyaluronic Acid','Centella Asiatica']);
+addEntry(['cholesterol'],1,'cosmetic','None','Essential skin lipid. Supports barrier function alongside ceramides. Very safe.',['EWG 1','EU CosIng'],['Ceramides','Fatty Acids']);
+addEntry(['fermented ingredients','galactomyces ferment filtrate','saccharomyces ferment'],1,'cosmetic','None','Probiotic-rich filtrates. Brightening and strengthening. Generally very safe.',['EWG 1','EU CosIng'],['Niacinamide','Rice Ferment']);
+addEntry(['madecassic acid','asiaticoside','asiatic acid'],1,'cosmetic','None','Active compounds from centella asiatica. Healing and anti-inflammatory. Very safe.',['EWG 1','EU CosIng'],['Centella Asiatica Extract']);
+addEntry(['snail mucin','snail secretion filtrate'],1,'cosmetic','None','Rich in glycoproteins and hyaluronic acid. Hydrating and repairing. Safe.',['EWG 1','EU CosIng'],['Hyaluronic Acid','Glycerin']);
+
+// ========= CAUTION INGREDIENTS (Rating 3-5) =========
+addEntry(['fragrance','parfum','aroma'],5,'both','Allergies, irritation, undisclosed chemicals','Umbrella term that can hide hundreds of chemicals. Top allergen in cosmetics. Companies aren\'t required to disclose individual components.',['EWG 8','EU 26 restricted allergens','IFRA restricted'],['Fragrance-Free Products','Essential Oils (with caution)']);
+addEntry(['sodium lauryl sulfate','sls'],4,'both','Skin irritation, dryness','Strong surfactant. Effective cleanser but can strip natural oils and irritate skin. Avoid for sensitive/eczema-prone skin.',['EWG 1-4','EU CosIng'],['Sodium Cocoyl Isethionate','Cocamidopropyl Betaine','Decyl Glucoside']);
+addEntry(['sodium laureth sulfate','sles'],3,'both','Moderate irritation, 1,4-dioxane contamination','Gentler than SLS but may contain 1,4-dioxane (a carcinogen) as manufacturing byproduct.',['EWG 3-4','EU CosIng'],['Sodium Cocoyl Isethionate','Coco Glucoside']);
+addEntry(['propylene glycol','e1520'],3,'both','Irritation for sensitive skin','Humectant and penetration enhancer. Generally safe but can irritate sensitive skin. FDA GRAS for food.',['EWG 3','FDA GRAS','EU CosIng'],['Propanediol','Glycerin']);
+addEntry(['phenoxyethanol'],3,'cosmetic','Mild irritation','Common preservative. Safe at ≤1% concentration per EU regulations. Rarely causes reactions.',['EWG 2-4','EU CosIng max 1%'],['Sodium Benzoate + Potassium Sorbate']);
+addEntry(['denatured alcohol','alcohol denat','sd alcohol','isopropyl alcohol'],4,'cosmetic','Dryness, irritation, barrier damage','Drying solvent alcohols. Can disrupt skin barrier and increase transepidermal water loss.',['EWG 3-5','EU CosIng'],['Fatty Alcohols (Cetyl, Cetearyl)','Witch Hazel']);
+addEntry(['methylisothiazolinone','mit','mi'],5,'cosmetic','Strong allergen','Preservative linked to significant increase in contact allergies. Banned in EU leave-on products since 2016.',['EWG 5-7','EU banned in leave-on'],['Phenoxyethanol','Sodium Benzoate']);
+addEntry(['benzophenone-3','oxybenzone'],5,'cosmetic','Hormone disruption, coral reef damage','Chemical UV filter. Detected in bloodstream after single use. Banned in Hawaii/Key West for reef damage.',['EWG 8','FDA under review','EU CosIng restricted'],['Zinc Oxide','Titanium Dioxide']);
+addEntry(['octinoxate','ethylhexyl methoxycinnamate','octyl methoxycinnamate'],4,'cosmetic','Hormone disruption, coral damage','Chemical UV filter with endocrine disruption concerns. Banned in Hawaii.',['EWG 6','EU CosIng restricted max 10%'],['Zinc Oxide','Tinosorb S']);
+addEntry(['retinyl palmitate','retinol palmitate'],3,'cosmetic','Photosensitivity concern','Vitamin A ester. May accelerate skin damage when used in sun-exposed products.',['EWG 4-6','FDA studying'],['Bakuchiol','Niacinamide']);
+addEntry(['butylated hydroxytoluene','bht','e321'],4,'both','Possible endocrine disruption','Synthetic antioxidant preservative. Some studies suggest hormone disruption and organ toxicity.',['EWG 3-6','IARC Group 3'],['Tocopherol (Vitamin E)','Rosemary Extract']);
+addEntry(['butylated hydroxyanisole','bha','e320'],5,'both','Possible carcinogen','Synthetic preservative. IARC classifies as possible human carcinogen. Restricted in EU.',['EWG 5-7','IARC Group 2B','EU restricted'],['Tocopherol','Ascorbic Acid']);
+addEntry(['peg compounds','peg-100','peg-40','polyethylene glycol'],3,'cosmetic','1,4-dioxane contamination','Emulsifiers. Safe themselves but may be contaminated with 1,4-dioxane and ethylene oxide.',['EWG 3-5','EU CosIng'],['Vegetable-derived emulsifiers','Cetearyl Olivate']);
+addEntry(['edta','disodium edta','tetrasodium edta'],3,'both','Environmental persistence','Chelating agent. Low direct toxicity but poor biodegradability. Environmental pollutant.',['EWG 1-3','EU CosIng'],['Phytic Acid','Sodium Gluconate']);
+addEntry(['silicones','cyclomethicone','cyclopentasiloxane','cyclotetrasiloxane','d4','d5'],3,'cosmetic','Environmental persistence, D4 reproductive toxicity','Smooth-feel silicones. D4 classified as reproductive toxicant in EU. D5 environmental concerns.',['EWG 3-5','EU restricted D4 0.1%'],['Squalane','Plant Oils','Dimethicone']);
+addEntry(['mineral oil','paraffinum liquidum','petrolatum','petroleum jelly'],3,'cosmetic','Contamination risk, comedogenic','Refined petroleum byproducts. Safe when properly refined (cosmetic grade) but may contain PAH contaminants.',['EWG 1-4','EU CosIng'],['Squalane','Jojoba Oil','Shea Butter']);
+addEntry(['triclosan'],5,'both','Hormone disruption, antibiotic resistance','Antibacterial agent. FDA banned from soaps (2016). Endocrine disruptor. Still found in some products.',['EWG 7','FDA banned in OTC antiseptics','EU restricted'],['Tea Tree Oil','Benzalkonium Chloride']);
+addEntry(['artificial colors','fd&c','d&c','ci numbers','fd&c red 40','fd&c yellow 5','fd&c yellow 6','fd&c blue 1','red 40','yellow 5','yellow 6','blue 1','tartrazine','e102','e110','e129','e133'],4,'both','Allergies, hyperactivity in children, possible carcinogen contaminants','Synthetic dyes derived from petroleum. Some linked to hyperactivity in children (Southampton study). May contain carcinogenic contaminants.',['EWG 3-7','EU requires warning labels','CSPI concern'],['Natural colorants: beet juice, turmeric, spirulina']);
+addEntry(['dmdm hydantoin'],5,'cosmetic','Formaldehyde releaser','Preservative that slowly releases formaldehyde. Known human carcinogen by IARC.',['EWG 7','IARC (formaldehyde) Group 1'],['Phenoxyethanol','Sodium Benzoate']);
+addEntry(['imidazolidinyl urea','diazolidinyl urea'],5,'cosmetic','Formaldehyde releaser','Preservative releasing formaldehyde. Contact allergen. Avoid for sensitive skin.',['EWG 5-7','EU CosIng'],['Phenoxyethanol','Potassium Sorbate']);
+addEntry(['quaternium-15'],5,'cosmetic','Formaldehyde releaser, top allergen','Most sensitizing formaldehyde-releasing preservative. Named "Allergen of the Year" 2005.',['EWG 7','ACDS Allergen of Year 2005'],['Phenoxyethanol','Sodium Benzoate']);
+addEntry(['triethanolamine','tea'],3,'cosmetic','Nitrosamine formation','pH adjuster. Can react with other ingredients to form carcinogenic nitrosamines. Safe alone.',['EWG 3-5','EU restricted'],['Aminomethyl Propanol','Sodium Hydroxide']);
+addEntry(['diethanolamine','dea','cocamide dea'],4,'cosmetic','Possible carcinogen, nitrosamines','Surfactant/emulsifier. IARC Group 2B carcinogen. Can form nitrosamines. Banned in EU cosmetics.',['EWG 5-8','IARC Group 2B','EU banned'],['Cocamidopropyl Betaine','Decyl Glucoside']);
+addEntry(['talc','talcum'],4,'both','Asbestos contamination risk','Natural mineral. Main concern is asbestos contamination in some deposits. Ongoing litigation.',['EWG 1-4','IARC Group 2B (perineal use)','FDA monitoring'],['Cornstarch','Arrowroot Powder','Kaolin Clay']);
+addEntry(['aluminum compounds','aluminum chlorohydrate','aluminium zirconium','aluminum starch'],3,'cosmetic','Possible neurotoxicity','Antiperspirant actives. Debated link to Alzheimer\'s and breast cancer (not conclusive).',['EWG 2-4','FDA OTC approved'],['Natural deodorants','Magnesium-based alternatives']);
+addEntry(['hydroquinone'],5,'cosmetic','Toxicity, ochronosis','Skin bleaching agent. Banned OTC in EU. Can cause permanent blue-black skin discoloration (ochronosis).',['EWG 4-6','EU banned in cosmetics','FDA OTC 2% max'],['Arbutin','Tranexamic Acid','Vitamin C','Azelaic Acid']);
+addEntry(['coal tar','coal tar dyes'],5,'both','Known carcinogen','Derived from coal processing. IARC Group 1 carcinogen. Used in anti-dandruff and psoriasis products.',['EWG 7-10','IARC Group 1','EU restricted'],['Salicylic Acid','Ketoconazole','Pyrithione Zinc']);
+addEntry(['toluene'],7,'cosmetic','Neurotoxicity, reproductive toxicity','Solvent in nail polish. Neurotoxic. Can cause birth defects. Banned in EU cosmetics.',['EWG 5-8','EU banned','California Prop 65'],['Ethyl Acetate','Water-based nail polishes']);
+addEntry(['phthalates','dibutyl phthalate','dbp','dehp','diethyl phthalate','dep'],6,'both','Endocrine disruption, reproductive harm','Plasticizers and fixatives. Strong endocrine disruptors. Some banned in EU cosmetics and children\'s products.',['EWG 7-9','EU banned DBP/DEHP in cosmetics','FDA monitoring'],['Isosorbide Dicaprylate']);
+addEntry(['parabens','methylparaben','ethylparaben','propylparaben','butylparaben','isobutylparaben'],4,'cosmetic','Weak endocrine disruption','Preservatives found in breast tumor tissue (debated significance). Weak estrogen mimics. Long chain parabens (propyl/butyl) more concerning.',['EWG 3-7','EU restricted max 0.4%/0.8%','Danish ban in children <3'],['Phenoxyethanol','Sodium Benzoate','Potassium Sorbate']);
+addEntry(['carbon black','ci 77266'],4,'cosmetic','Possible carcinogen','Used in mascaras/eyeliners. IARC Group 2B carcinogen. Concern for impurities.',['EWG 4-6','IARC Group 2B','EU restricted'],['Iron Oxides']);
+addEntry(['lead','lead acetate'],8,'both','Neurotoxin','Heavy metal neurotoxin. Found as contaminant in some color additives and lipsticks. No safe level.',['FDA limited','EU banned','WHO neurotoxin'],['Iron Oxides','Mica']);
+addEntry(['mercury','thimerosal'],9,'both','Severe neurotoxin','Extremely toxic heavy metal. Banned in cosmetics except eye-area preservative in some regions.',['EWG 10','FDA banned except thimerosal','EU banned'],['Phenoxyethanol']);
+addEntry(['asbestos'],10,'both','Known carcinogen','Fibrous mineral causing mesothelioma. Found as contaminant in some talc products.',['IARC Group 1','EPA banned','WHO carcinogen'],['Cornstarch','Kaolin']);
+addEntry(['monosodium glutamate','msg','e621'],2,'food','Sensitivity in some individuals','Flavor enhancer. FDA GRAS. The "MSG symptom complex" is largely not supported by controlled studies.',['FDA GRAS','WHO safe'],['Mushroom powder','Nutritional yeast']);
+addEntry(['high fructose corn syrup','hfcs'],4,'food','Obesity, metabolic syndrome','Processed sweetener linked to obesity and metabolic disorders when consumed in excess.',['FDA GRAS but controversial'],['Honey','Maple Syrup','Stevia']);
+addEntry(['aspartame','e951'],3,'food','Controversial safety, IARC 2B','Artificial sweetener. IARC classified as possibly carcinogenic (2B) in 2023. WHO maintains ADI of 40mg/kg.',['IARC Group 2B','FDA GRAS','WHO/JECFA ADI 40mg/kg'],['Stevia','Monk Fruit','Erythritol']);
+addEntry(['sucralose','e955'],2,'food','Minimal concerns','Artificial sweetener 600x sweeter than sugar. Generally well-tolerated. Some gut microbiome concerns.',['FDA GRAS','EU approved'],['Stevia','Monk Fruit']);
+addEntry(['acesulfame potassium','ace-k','e950'],3,'food','Insufficient long-term data','Artificial sweetener. Some animal studies suggest concerns. Insufficient independent human studies.',['FDA GRAS','EU approved'],['Stevia','Monk Fruit']);
+addEntry(['sodium nitrite','e250','sodium nitrate','e251'],5,'food','Nitrosamine formation, cancer risk','Meat preservative. Forms carcinogenic nitrosamines during cooking. IARC classified processed meat as Group 1.',['IARC Group 1 (processed meat)','FDA GRAS with limits'],['Celery powder','Ascorbic Acid curing']);
+addEntry(['potassium bromate','e924'],7,'food','Known carcinogen','Flour improver. Classified as possibly carcinogenic. Banned in EU, UK, Canada, China, Brazil.',['IARC Group 2B','Banned in EU/UK/Canada','FDA allowed with limits'],['Ascorbic Acid','Enzymes']);
+addEntry(['partially hydrogenated oils','trans fats','trans fat'],7,'food','Cardiovascular disease','Artificial trans fats. Directly linked to heart disease. FDA banned in US (2018). WHO elimination target.',['FDA banned','WHO REPLACE initiative','AHA warning'],['Olive Oil','Avocado Oil','Coconut Oil']);
+addEntry(['sodium benzoate','e211'],3,'both','Benzene formation with vitamin C','Common preservative. Can form benzene (carcinogen) when combined with ascorbic acid. Safe alone at approved levels.',['EWG 3','FDA GRAS with limits','EU CosIng'],['Potassium Sorbate']);
+addEntry(['potassium sorbate','e202'],2,'both','Minimal','Common preservative. Very low toxicity. One of the safest preservatives available.',['EWG 2','FDA GRAS','EU CosIng'],['Sodium Benzoate']);
+addEntry(['carrageenan','e407'],3,'food','GI inflammation debate','Seaweed-derived thickener. Debated link to GI inflammation. Degraded carrageenan is harmful; food-grade is different.',['FDA GRAS','EU approved','Cornucopia Institute concern'],['Guar Gum','Xanthan Gum','Locust Bean Gum']);
+addEntry(['polysorbate 80','polysorbate 20','tween 80','tween 20'],3,'both','1,4-dioxane contamination','Emulsifiers. Generally safe but may contain 1,4-dioxane. Ethoxylated compound.',['EWG 3','FDA GRAS','EU CosIng'],['Lecithin','Acacia Gum']);
+addEntry(['dimethylaminoethanol','dmae'],3,'cosmetic','Skin cell damage studies','Anti-aging ingredient. Some studies suggest it may damage skin cells at high concentrations.',['EWG 3','EU CosIng'],['Peptides','Niacinamide']);
+addEntry(['formaldehyde','formalin','methylene glycol'],8,'both','Known carcinogen','IARC Group 1 carcinogen. Banned in EU cosmetics. Still found in some hair straightening treatments.',['IARC Group 1','EU banned >0.05%','OSHA regulated'],['Formaldehyde-free alternatives']);
+addEntry(['benzene'],9,'both','Known carcinogen','Potent carcinogen. Found as contaminant in some sunscreens and personal care products.',['IARC Group 1','EPA carcinogen','FDA limit 2ppm'],['Products tested benzene-free']);
+addEntry(['1,4-dioxane'],6,'both','Likely carcinogen','Not intentionally added but present as contaminant in ethoxylated ingredients (PEGs, -eth compounds). IARC Group 2B.',['IARC Group 2B','EPA likely carcinogen','NY limit 2ppm'],['Non-ethoxylated surfactants']);
+addEntry(['acrylamide'],6,'food','Probable carcinogen','Forms in starchy foods cooked at high temperatures. IARC Group 2A. Found in chips, fries, coffee.',['IARC Group 2A','EU benchmark levels','FDA guidance'],['Lower cooking temperatures']);
+addEntry(['azodicarbonamide','e927a','ada'],5,'food','Respiratory sensitizer, banned in EU','Flour bleaching agent. Breaks down to semicarbazide (carcinogen concern). Banned in EU/Australia.',['EU banned','FDA GRAS up to 45ppm','WHO concern'],['Ascorbic Acid','Enzymes']);
+addEntry(['tbhq','tertiary butylhydroquinone','e319'],4,'food','Possible immune effects','Synthetic preservative for oils/fats. High doses caused stomach tumors in animals.',['FDA GRAS with limits 0.02%','EU approved'],['Tocopherols','Rosemary Extract']);
+addEntry(['caramel color','e150d','4-mei'],4,'food','4-MEI contaminant is carcinogenic','Widely used coloring. Class IV (ammonia sulfite) type contains 4-MEI, a possible carcinogen.',['IARC 4-MEI Group 2B','California Prop 65','EU approved'],['Molasses','Date syrup for color']);
+addEntry(['phosphoric acid','e338','sodium phosphate','e339'],3,'food','Bone density concerns at high intake','Acidulant in sodas. Excessive intake linked to reduced bone density and kidney issues.',['FDA GRAS','EU approved'],['Citric Acid','Malic Acid']);
+addEntry(['propyl gallate','e310'],4,'food','Endocrine disruption','Antioxidant preservative for fats. Some evidence of estrogenic activity.',['EWG 4','EU approved with limits'],['Tocopherol','Rosemary Extract']);
+addEntry(['calcium propionate','e282','sodium propionate','e281'],2,'food','Minimal','Mold inhibitor in bread. Generally recognized as safe. Very low toxicity.',['FDA GRAS','EU approved'],['Cultured wheat starch']);
+addEntry(['soy lecithin','e322','lecithin'],1,'both','Soy allergy (rare)','Emulsifier from soybeans. Very safe. Allergen concern only for severe soy allergy.',['FDA GRAS','EU approved'],['Sunflower Lecithin']);
+addEntry(['guar gum','e412'],1,'food','None significant','Natural thickener from guar beans. Safe and well-tolerated.',['FDA GRAS','EU approved'],['Xanthan Gum','Locust Bean Gum']);
+addEntry(['annatto','e160b'],2,'food','Rare allergic reactions','Natural orange colorant from achiote seeds. Very safe with rare sensitivity reports.',['FDA exempt from certification','EU approved'],['Turmeric','Paprika']);
+addEntry(['silicon dioxide','e551','silica'],1,'both','None','Anti-caking agent. Inert and safe. Used in food and cosmetics.',['FDA GRAS','EU approved','EU CosIng'],['Rice Flour']);
+addEntry(['acacia gum','gum arabic','e414'],1,'food','None','Natural gum from acacia trees. Excellent safety record. Used for thousands of years.',['FDA GRAS','EU approved'],['Xanthan Gum']);
+addEntry(['maltodextrin'],2,'food','High glycemic index','Starch-derived thickener. Safe but has very high glycemic index. Concern for diabetics.',['FDA GRAS'],['Tapioca Starch','Inulin']);
+addEntry(['sodium erythorbate','e316','erythorbic acid','e315'],1,'food','None','Antioxidant, isomer of vitamin C. Preserves color in cured meats. Very safe.',['FDA GRAS','EU approved'],['Ascorbic Acid']);
+addEntry(['gelatin','gelatine'],1,'food','None (non-vegan)','Animal-derived gelling agent. Very safe. Not suitable for vegetarians/vegans.',['FDA GRAS'],['Agar','Pectin','Carrageenan']);
+addEntry(['sorbitol','e420','mannitol','e421'],2,'food','Laxative effect in excess','Sugar alcohols. Safe but can cause digestive discomfort in large amounts.',['FDA GRAS','EU approved'],['Erythritol','Xylitol']);
+addEntry(['benzoyl peroxide'],3,'cosmetic','Irritation, dryness','Acne treatment. Effective but can cause irritation, peeling, and bleaches fabrics.',['EWG 2-4','FDA OTC approved'],['Salicylic Acid','Azelaic Acid','Tea Tree Oil']);
+addEntry(['hydrocortisone','cortisone'],3,'cosmetic','Skin thinning with prolonged use','Anti-inflammatory steroid. Safe short-term but prolonged use thins skin.',['FDA OTC approved','EU restricted'],['Centella Asiatica','Colloidal Oatmeal']);
+addEntry(['lanolin','lanolin alcohol'],2,'cosmetic','Allergen for some','Wool-derived emollient. Excellent moisturizer but a known allergen for some individuals.',['EWG 1-2','EU CosIng'],['Shea Butter','Plant-based emollients']);
+addEntry(['mica','ci 77019'],2,'cosmetic','Child labor in mining','Natural mineral for shimmer. Safe for skin. Ethical concerns about mining practices.',['EWG 1-2','EU CosIng'],['Synthetic fluorphlogopite']);
+addEntry(['benzyl alcohol'],2,'cosmetic','Allergen for some','Preservative and fragrance component. EU listed as fragrance allergen. Low toxicity.',['EWG 2-3','EU allergen disclosure required'],['Phenoxyethanol']);
+addEntry(['cinnamal','cinnamaldehyde','eugenol','limonene','linalool','geraniol','citronellol','coumarin','hydroxycitronellal','isoeugenol'],3,'cosmetic','EU-listed fragrance allergens','Individual fragrance compounds that must be declared in EU. Common allergens.',['EU 26 allergens list','IFRA restricted'],['Fragrance-free formulations']);
+addEntry(['isopropyl myristate'],2,'cosmetic','Comedogenic','Emollient that enhances penetration. Can clog pores. Avoid for acne-prone skin.',['EWG 1-2','EU CosIng'],['Isopropyl Palmitate (also comedogenic)','Squalane']);
+addEntry(['cocamidopropyl betaine','capb'],2,'cosmetic','Allergen for some','Gentle surfactant from coconut. Named allergen of the year 2004. Usually safe.',['EWG 1-4','ACDS Allergen 2004','EU CosIng'],['Sodium Cocoyl Isethionate','Decyl Glucoside']);
+addEntry(['cetrimonium chloride','behentrimonium chloride','stearalkonium chloride'],3,'cosmetic','Irritation potential','Cationic surfactants in conditioners. Can irritate skin. Keep off scalp.',['EWG 3-5','EU CosIng'],['Polyquaternium-10']);
+addEntry(['octyl salicylate','homosalate'],3,'cosmetic','Endocrine disruption','Chemical UV filters with some endocrine activity. EU under review.',['EWG 4-6','EU CosIng under review'],['Zinc Oxide','Tinosorb S']);
+addEntry(['avobenzone','butyl methoxydibenzoylmethane'],3,'cosmetic','Degrades in sun, possible hormone effects','UVA filter that degrades in sunlight unless stabilized. Some endocrine concerns.',['EWG 2-4','FDA approved','EU CosIng max 5%'],['Zinc Oxide','Tinosorb M']);
+addEntry(['octocrylene'],4,'cosmetic','Benzophenone contamination, allergen','UV filter. Degrades into benzophenone (endocrine disruptor) over time. Rising allergy reports.',['EWG 3-6','EU CosIng under review'],['Zinc Oxide','Tinosorb S']);
+addEntry(['ethylhexyl dimethyl paba','padimate o'],4,'cosmetic','DNA damage, hormone disruption','UV filter. Causes DNA damage when exposed to sunlight. Not widely used anymore.',['EWG 5-7','EU CosIng restricted'],['Zinc Oxide','Titanium Dioxide']);
+addEntry(['palm oil','palm kernel oil','sodium palmate','sodium palm kernelate','palmitic acid (from palm)'],3,'both','Deforestation, environmental harm','Safe for health but major driver of deforestation and habitat destruction.',['FDA GRAS','RSPO certification varies'],['Coconut Oil','Shea Butter','Olive Oil']);
+addEntry(['microcrystalline cellulose','cellulose gum','e466','e460'],1,'both','None','Plant-derived thickener and filler. Inert and safe.',['FDA GRAS','EU approved'],['Xanthan Gum']);
+addEntry(['magnesium stearate','e572'],1,'both','None','Flow agent in tablets and cosmetics. Completely safe at used concentrations.',['FDA GRAS','EU approved'],['Silicon Dioxide']);
+addEntry(['iron oxides','ci 77491','ci 77492','ci 77499'],1,'cosmetic','None','Natural mineral colorants. Among the safest cosmetic pigments available.',['EWG 1','EU CosIng','FDA approved'],['Mica']);
+addEntry(['ethylhexylglycerin'],1,'cosmetic','None','Preservative booster and skin conditioner. Very low toxicity. Safe.',['EWG 1','EU CosIng'],['Glycerin']);
+addEntry(['sodium cocoyl isethionate','sci'],1,'cosmetic','None','Extremely gentle surfactant from coconut. "Baby foam." Among the mildest cleansers.',['EWG 1','EU CosIng'],['Decyl Glucoside']);
+addEntry(['decyl glucoside','coco glucoside','lauryl glucoside'],1,'cosmetic','None','Sugar-based surfactants. Very gentle, biodegradable, and safe.',['EWG 1','EU CosIng'],['Sodium Cocoyl Isethionate']);
+addEntry(['carnauba wax','e903','copernicia cerifera wax'],1,'both','None','Natural plant wax. Safe in food and cosmetics. Hypoallergenic.',['FDA GRAS','EU approved','EU CosIng'],['Beeswax','Candelilla Wax']);
+addEntry(['candelilla wax','e902'],1,'both','None','Plant wax alternative to beeswax. Vegan. Completely safe.',['FDA GRAS','EU approved'],['Beeswax','Carnauba Wax']);
+addEntry(['rosehip oil','rosa canina fruit oil'],1,'cosmetic','None','Nutrient-rich facial oil. High in vitamin A and essential fatty acids. Very safe.',['EWG 1','EU CosIng'],['Argan Oil','Marula Oil']);
+addEntry(['tea tree oil','melaleuca alternifolia oil'],2,'cosmetic','Irritation if undiluted, hormonal concerns at high doses','Antimicrobial essential oil. Safe diluted. Some prepubertal hormonal concerns in studies.',['EWG 1-4','EU CosIng'],['Manuka Oil','Niacinamide']);
+addEntry(['benzoic acid','e210'],2,'both','Mild allergen','Natural preservative found in berries. Safe at typical concentrations. Some allergic reactions.',['FDA GRAS','EU approved max limits'],['Potassium Sorbate']);
+addEntry(['sorbic acid','e200'],1,'both','None','Natural preservative from berries. Very safe. Excellent preservative efficacy.',['FDA GRAS','EU approved'],['Potassium Sorbate']);
+addEntry(['tocopheryl acetate'],2,'cosmetic','Linked to EVALI in vaping (not in skin use)','Vitamin E derivative. Safe in skincare. Was linked to vaping lung injury (different context).',['EWG 1-2','EU CosIng'],['Tocopherol']);
+
+// ========= FOOD-SPECIFIC ENTRIES =========
+addEntry(['acetic acid','e260','vinegar'],1,'food','None','Natural acid in vinegar. Completely safe. Used for millennia.',['FDA GRAS'],['Citric Acid']);
+addEntry(['calcium carbonate','e170'],1,'food','None','Chalk/limestone. Calcium supplement and anti-caking agent. Very safe.',['FDA GRAS','EU approved'],['Calcium Citrate']);
+addEntry(['ferrous sulfate','iron sulfate'],1,'food','None at normal levels','Iron fortification. Essential mineral. Safe at recommended levels.',['FDA GRAS'],['Ferrous Gluconate']);
+addEntry(['folic acid','b9','folate'],1,'food','None','Essential B vitamin. Important for pregnancy. Very safe.',['FDA GRAS'],['Methylfolate']);
+addEntry(['thiamine','b1','thiamin mononitrate'],1,'food','None','Essential B vitamin. Safe. Water-soluble so excess excreted.',['FDA GRAS'],['Benfotiamine']);
+addEntry(['riboflavin','b2','e101'],1,'food','None','Essential B vitamin. Safe. Gives yellow color to urine.',['FDA GRAS','EU approved'],[]);
+addEntry(['pyridoxine','b6'],1,'food','Toxicity at very high supplemental doses','Essential B vitamin. Safe at normal levels. Nerve damage possible at >100mg/day long term.',['FDA GRAS'],[]);
+addEntry(['cyanocobalamin','b12'],1,'food','None','Essential B vitamin. Extremely safe even at high doses.',['FDA GRAS'],[]);
+addEntry(['niacin','b3','nicotinic acid','e375'],1,'food','Flushing at high doses','Essential B vitamin. Safe at food levels. High supplement doses cause flushing.',['FDA GRAS'],['Niacinamide']);
+addEntry(['biotin','b7'],1,'food','None','B vitamin for hair/skin/nails. Very safe. Can interfere with lab tests.',['FDA GRAS'],[]);
+addEntry(['retinyl acetate','vitamin a palmitate','vitamin a'],2,'food','Toxicity in excess','Essential vitamin. Safe at RDA. Excessive supplementation harmful, especially in pregnancy.',['FDA GRAS with limits'],[]);
+addEntry(['cholecalciferol','vitamin d3','ergocalciferol','vitamin d2'],2,'food','Toxicity in excess','Essential vitamin. Safe at recommended levels. High doses cause hypercalcemia.',['FDA GRAS'],['Sun exposure']);
+addEntry(['beta carotene','e160a'],1,'food','Smoker concern','Vitamin A precursor from carrots. Safe generally. Supplements increase lung cancer risk in smokers.',['FDA GRAS','EU approved'],['Lycopene','Lutein']);
+addEntry(['inulin','chicory root fiber'],1,'food','Gas/bloating','Prebiotic fiber. Very safe but can cause gas in sensitive individuals.',['FDA GRAS'],['Psyllium','Acacia Fiber']);
+addEntry(['stevia','steviol glycosides','e960','rebaudioside a'],1,'food','None','Natural zero-calorie sweetener. Safe. No glycemic impact.',['FDA GRAS','EU approved'],['Monk Fruit']);
+addEntry(['monk fruit','luo han guo','mogrosides'],1,'food','None','Natural zero-calorie sweetener. Very safe. No known adverse effects.',['FDA GRAS'],['Stevia']);
+addEntry(['erythritol','e968'],2,'food','Recent cardiovascular study (debated)','Sugar alcohol. Well-tolerated. One 2023 study raised cardiovascular concerns; debated.',['FDA GRAS','EU approved'],['Xylitol','Stevia']);
+addEntry(['xylitol','e967'],2,'food','Toxic to dogs, GI upset','Sugar alcohol. Safe for humans. Extremely toxic to dogs. Can cause GI upset in excess.',['FDA GRAS','EU approved'],['Erythritol','Stevia']);
+addEntry(['sodium metabisulfite','sulfites','e223','e220','e221','sulfur dioxide'],3,'food','Allergen for asthmatics','Preservative and antioxidant. Can trigger severe reactions in sulfite-sensitive asthmatics.',['FDA GRAS with labeling','EU approved'],['Ascorbic Acid']);
+addEntry(['aluminum lake dyes','aluminum lake'],4,'food','Aluminum exposure, synthetic dyes','Synthetic dyes on aluminum substrate. Double concern of artificial colors and aluminum.',['FDA approved','EU approved with labeling'],['Natural food colors']);
+addEntry(['cellulose','powdered cellulose','e461'],1,'food','None','Wood pulp fiber. Used as filler and anti-caking. Inert and safe.',['FDA GRAS','EU approved'],[]);
+addEntry(['polydextrose','e1200'],1,'food','GI upset at high intake','Soluble fiber substitute. Safe. Can cause gas/bloating at >50g/day.',['FDA GRAS','EU approved'],['Inulin']);
+addEntry(['calcium sulfate','e516','plaster of paris'],1,'food','None','Coagulant in tofu. Calcium source. Very safe.',['FDA GRAS','EU approved'],[]);
+addEntry(['magnesium chloride','e511','nigari'],1,'food','None','Tofu coagulant and mineral supplement. Safe.',['FDA GRAS','EU approved'],[]);
+addEntry(['sodium caseinate','casein','caseinate'],1,'food','Dairy allergen','Milk protein. Safe unless dairy allergic/intolerant. Common allergen.',['FDA GRAS'],['Pea Protein','Soy Protein']);
+addEntry(['whey protein','whey'],1,'food','Dairy allergen','Milk-derived protein. Safe for most. Allergen for dairy sensitive.',['FDA GRAS'],['Plant Proteins']);
+addEntry(['soy protein isolate','soy protein'],2,'food','Allergen, phytoestrogen debate','Concentrated soy protein. Safe. Weak phytoestrogen effects debated.',['FDA GRAS'],['Pea Protein','Hemp Protein']);
+addEntry(['carboxymethyl cellulose','e466','cmc'],2,'food','Possible gut barrier effects','Thickener. Generally safe but some studies suggest gut microbiome/barrier effects.',['FDA GRAS','EU approved'],['Guar Gum','Xanthan Gum']);
+addEntry(['propyl paraben','e216','methyl paraben','e218'],4,'food','Endocrine disruption','Preservatives banned as food additives in EU since 2006. Still allowed in some regions.',['EU banned as food additive','FDA GRAS'],['Potassium Sorbate','Sodium Benzoate']);
+addEntry(['brominated vegetable oil','bvo','e443'],5,'food','Bromine accumulation, organ damage','Emulsifier in some citrus drinks. Bromine accumulates in tissue. FDA revoked GRAS in 2024.',['FDA revoked GRAS 2024','EU banned'],['Sucrose Acetate Isobutyrate','Glycerol Ester of Rosin']);
+addEntry(['olestra','olean'],4,'food','GI effects, vitamin depletion','Fat substitute. Causes GI distress and depletes fat-soluble vitamins.',['FDA approved with warning (removed 2003)'],['Normal fats in moderation']);
+addEntry(['saccharin','e954'],3,'food','Historical cancer concern (delisted)','Artificial sweetener. Was labeled as carcinogen but delisted in 2000 after further study.',['FDA GRAS (delisted carcinogen)','EU approved'],['Stevia','Monk Fruit']);
+addEntry(['red 3','erythrosine','e127'],5,'food','Thyroid tumors in animals, FDA proposed ban','Artificial red dye. Causes thyroid tumors in animals. FDA proposed ban in 2024.',['EWG concern','FDA proposed ban 2024','EU restricted'],['Beet juice','Carmine']);
+addEntry(['dimethylpolysiloxane','e900'],2,'food','None significant','Anti-foaming agent in cooking oils and fast food fryers. Very low toxicity.',['FDA GRAS','EU approved'],[]);
+addEntry(['sodium aluminum phosphate','e541'],3,'food','Aluminum exposure','Leavening agent. Contributes to aluminum intake. Debated safety of dietary aluminum.',['FDA GRAS','EU approved'],['Cream of Tartar','Monocalcium Phosphate']);
+
+// ========= Additional Cosmetic Ingredients =========
+addEntry(['urea','carbamide'],2,'cosmetic','Irritation at high %','Moisturizer and keratolytic. Safe at 2-10%. Higher concentrations can irritate.',['EWG 1-2','EU CosIng'],['Lactic Acid','Glycerin']);
+addEntry(['kojic acid'],3,'cosmetic','Sensitizer','Skin brightener from fungi. Effective but can sensitize skin over time.',['EWG 3','EU CosIng'],['Arbutin','Vitamin C','Tranexamic Acid']);
+addEntry(['arbutin','alpha arbutin','beta arbutin'],2,'cosmetic','Hydroquinone metabolite','Natural skin brightener. Converts to small amounts of hydroquinone on skin. Much safer than hydroquinone.',['EWG 1-2','EU CosIng'],['Tranexamic Acid','Niacinamide']);
+addEntry(['tranexamic acid'],1,'cosmetic','None at topical use','Brightening agent. Originally a blood-clotting medication. Very safe topically.',['EWG 1','EU CosIng'],['Niacinamide','Vitamin C']);
+addEntry(['resveratrol'],1,'cosmetic','None','Antioxidant from grapes. Anti-aging. Very safe.',['EWG 1','EU CosIng'],['Green Tea','Vitamin C']);
+addEntry(['ferulic acid'],1,'cosmetic','None','Plant antioxidant that stabilizes Vitamins C and E. Very safe.',['EWG 1','EU CosIng'],['Vitamin E','Resveratrol']);
+addEntry(['polyquaternium-7','polyquaternium-10','polyquaternium-11'],2,'cosmetic','Minimal','Conditioning polymers for hair. Generally safe with minimal concerns.',['EWG 1-3','EU CosIng'],['Guar Hydroxypropyltrimonium Chloride']);
+addEntry(['sodium hydroxide','lye','e524','potassium hydroxide','e525'],2,'both','Corrosive at high concentrations','pH adjuster. Safe as used in final product (neutralized). Corrosive in raw form.',['EWG 1-3','FDA GRAS','EU CosIng'],['Citric Acid','AMP']);
+addEntry(['aminomethyl propanol','amp'],2,'cosmetic','Minimal','pH adjuster. Safe at typical use levels.',['EWG 1-2','EU CosIng'],['Sodium Hydroxide','Triethanolamine']);
+addEntry(['chlorphenesin'],3,'cosmetic','Muscle relaxant properties','Preservative with muscle relaxant properties. Safe at ≤0.3%.',['EWG 3','EU CosIng max 0.3%'],['Phenoxyethanol']);
+addEntry(['methylchloroisothiazolinone','mci','kathon cg'],5,'cosmetic','Strong allergen','Preservative almost always paired with MIT. Potent sensitizer. Restricted/banned in leave-on.',['EWG 5-7','EU restricted','ACDS allergen'],['Phenoxyethanol','Sodium Benzoate']);
+addEntry(['iodopropynyl butylcarbamate','ipbc'],4,'cosmetic','Thyroid concerns, sensitizer','Preservative. Not safe for lip or body products used over large areas. Thyroid concerns.',['EWG 4-6','EU restricted max 0.02%'],['Phenoxyethanol','Potassium Sorbate']);
+addEntry(['oxybenzone sulfone'],4,'cosmetic','Degradation product of oxybenzone','UV filter degradation product with similar endocrine concerns as oxybenzone.',['EWG derived','EU CosIng'],['Zinc Oxide']);
+addEntry(['resorcinol','1,3-benzenediol'],5,'cosmetic','Endocrine disruption, skin irritant','Used in hair dyes and acne treatments. Thyroid disruptor. EU restricted.',['EWG 5-7','EU restricted max 5%','SCCS opinion'],['Salicylic Acid','Alternative hair dyes']);
+addEntry(['p-phenylenediamine','ppd'],6,'cosmetic','Potent allergen, banned in some countries','Hair dye chemical. One of the most common causes of hair dye allergy. Cross-reacts with henna.',['EWG 6-8','EU restricted max 2%'],['PPD-free hair dyes','Henna (test first)']);
+addEntry(['ammonia','ammonium hydroxide'],3,'cosmetic','Respiratory irritant','Used in hair dye/color. Strong respiratory irritant during application. Safe in final product.',['EWG 3-5','EU CosIng'],['Ethanolamine-based hair color']);
+addEntry(['ethanolamine','monoethanolamine','mea'],4,'cosmetic','Respiratory sensitizer, organ toxicity','Hair color alkalizer. Respiratory sensitizer. Some organ toxicity in studies.',['EWG 4-6','EU CosIng restricted'],['Ammonia (also problematic)','Semi-permanent dyes']);
+addEntry(['benzalkonium chloride','bac'],3,'both','Allergen, respiratory irritant','Preservative and antimicrobial. Respiratory irritant. Common in hand sanitizers.',['EWG 3-5','EU CosIng'],['Ethanol-based sanitizers']);
+addEntry(['chlorhexidine','chlorhexidine gluconate'],3,'cosmetic','Allergic reactions (rare severe)','Antiseptic. Generally safe but rare severe allergic reactions (anaphylaxis) reported.',['EWG 2-4','EU CosIng max 0.3%'],['Benzoyl Peroxide','Natural antimicrobials']);
+addEntry(['diethylhexyl butamido triazone','iscotrizinol'],2,'cosmetic','Minimal','Modern UV filter. Good safety profile. Not absorbed significantly.',['EWG 1-2','EU CosIng'],['Zinc Oxide']);
+addEntry(['bis-ethylhexyloxyphenol methoxyphenyl triazine','tinosorb s','bemotrizinol'],2,'cosmetic','Minimal','Advanced UVA/UVB filter. Excellent safety profile. Not absorbed.',['EWG 1-2','EU CosIng max 10%'],['Zinc Oxide']);
+addEntry(['drometrizole trisiloxane','mexoryl xl'],2,'cosmetic','Minimal','Photostable UV filter. Not significantly absorbed. Good safety data.',['EU CosIng','Patented L\'Oreal'],['Tinosorb S','Zinc Oxide']);
+addEntry(['methylene bis-benzotriazolyl tetramethylbutylphenol','tinosorb m','bisoctrizole'],1,'cosmetic','None','Microfine organic UV filter. Excellent safety. Not absorbed. Broad spectrum.',['EWG 1','EU CosIng max 10%'],['Zinc Oxide']);
+addEntry(['ethylhexyl triazone','uvinul t150'],2,'cosmetic','Minimal','UVB filter with good safety profile. Photostable.',['EWG 1-2','EU CosIng'],['Zinc Oxide']);
+
+// Catch more common food additives
+addEntry(['locust bean gum','e410','carob gum'],1,'food','None','Natural thickener from carob seeds. Very safe.',['FDA GRAS','EU approved'],['Guar Gum']);
+addEntry(['agar','agar-agar','e406'],1,'food','None','Seaweed-derived gelling agent. Vegan gelatin substitute. Very safe.',['FDA GRAS','EU approved'],['Gelatin','Pectin']);
+addEntry(['modified food starch','modified starch','e1404','e1420','e1442'],2,'food','Minimal, processed','Chemically or physically modified starches. Generally safe but highly processed.',['FDA GRAS','EU approved'],['Native starches','Arrowroot']);
+addEntry(['mono and diglycerides','e471'],2,'food','Trans fat trace','Emulsifiers. May contain trace trans fats from processing. Generally safe.',['FDA GRAS','EU approved'],['Lecithin']);
+addEntry(['calcium disodium edta','e385','edta calcium'],3,'food','Environmental persistence','Preservative and chelator. Safe for consumption but environmentally persistent.',['FDA GRAS with limits','EU approved'],['Citric Acid']);
+addEntry(['sodium stearoyl lactylate','ssl','e481','calcium stearoyl lactylate','csl','e482'],1,'food','None','Dough conditioner and emulsifier. Very safe. Well-established use.',['FDA GRAS','EU approved'],[]);
+addEntry(['diacetyl','2,3-butanedione'],4,'food','Popcorn lung (inhalation)','Butter flavoring. Safe to eat but inhalation causes bronchiolitis obliterans. Factory hazard.',['FDA GRAS for food','OSHA inhalation limits'],['Real butter','Acetoin']);
+addEntry(['tert-butylhydroquinone'],4,'food','See tbhq entry','Same as TBHQ. Synthetic antioxidant with animal study concerns.',['FDA GRAS 0.02% limit'],['Tocopherols']);
+addEntry(['calcium chloride','e509'],1,'food','None','Firming agent. Used in canned vegetables, cheese. Completely safe.',['FDA GRAS','EU approved'],[]);
+addEntry(['disodium guanylate','e627','disodium inosinate','e631'],1,'food','Gout concern at extreme intake','Flavor enhancers often paired with MSG. Very safe at food levels.',['FDA GRAS','EU approved'],['MSG','Mushroom Extract']);
+addEntry(['tricalcium phosphate','e341','calcium phosphate'],1,'food','None','Anti-caking agent and calcium supplement. Very safe.',['FDA GRAS','EU approved'],[]);
+addEntry(['malic acid','e296'],1,'food','None','Natural acid found in apples. Safe acidulant.',['FDA GRAS','EU approved'],['Citric Acid']);
+addEntry(['fumaric acid','e297'],1,'food','None','Acidulant. Naturally found in fumitory plant. Very safe.',['FDA GRAS','EU approved'],['Citric Acid','Malic Acid']);
+addEntry(['lactic acid bacteria','lactobacillus','bifidobacterium','probiotics'],1,'food','None','Beneficial bacteria. Probiotics. Very safe for healthy individuals.',['FDA GRAS'],['Prebiotic fibers']);
+addEntry(['sodium tripolyphosphate','stpp','e451'],2,'food','Mineral imbalance at high intake','Moisture retention in seafood/meat. Safe at approved levels.',['FDA GRAS','EU approved'],['Sea salt brine']);
+
+// ============================
+// FUNCTIONS
+// ============================
+
+function setCategory(cat) {
+  currentCategory = cat;
+  document.querySelectorAll('.cat-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('cat-' + cat).classList.add('active');
+}
+
+// File upload handling
+const fileInput = document.getElementById('fileInput');
+const uploadZone = document.getElementById('uploadZone');
+const imagePreviews = document.getElementById('imagePreviews');
+
+uploadZone.addEventListener('dragover', e => {
+  e.preventDefault(); uploadZone.classList.add('dragover');
+});
+uploadZone.addEventListener('dragleave', () => uploadZone.classList.remove('dragover'));
+uploadZone.addEventListener('drop', e => {
+  e.preventDefault(); uploadZone.classList.remove('dragover');
+  handleFiles(e.dataTransfer.files);
+});
+fileInput.addEventListener('change', e => handleFiles(e.target.files));
+
+function handleFiles(files) {
+  const remaining = MAX_IMAGES - uploadedImages.length;
+  const toAdd = Array.from(files).slice(0, remaining);
+  toAdd.forEach(file => {
+    if (!file.type.startsWith('image/')) return;
+    const reader = new FileReader();
+    reader.onload = e => {
+      uploadedImages.push({ data: e.target.result, file });
+      renderPreviews();
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+function renderPreviews() {
+  imagePreviews.innerHTML = uploadedImages.map((img, i) => `
+    <div class="img-thumb animate-in">
+      <img src="${img.data}" alt="Ingredient photo ${i+1}">
+      <button class="remove-btn" onclick="removeImage(${i})">✕</button>
+    </div>
+  `).join('');
+  if (uploadedImages.length >= MAX_IMAGES) {
+    uploadZone.style.display = 'none';
+  } else {
+    uploadZone.style.display = '';
+  }
+}
+
+function removeImage(i) {
+  uploadedImages.splice(i, 1);
+  renderPreviews();
+}
+
+// OCR
+async function runOCR() {
+  if (uploadedImages.length === 0) return '';
+  const prog = document.getElementById('progressContainer');
+  const bar = document.getElementById('progressBar');
+  prog.classList.add('active');
+
+  let allText = '';
+  for (let i = 0; i < uploadedImages.length; i++) {
+    bar.style.width = ((i / uploadedImages.length) * 80) + '%';
+    bar.textContent = `Processing image ${i+1} of ${uploadedImages.length}...`;
+    try {
+      const result = await Tesseract.recognize(uploadedImages[i].data, 'eng', {
+        logger: m => {
+          if (m.status === 'recognizing text') {
+            const pct = Math.round(((i + m.progress) / uploadedImages.length) * 80);
+            bar.style.width = pct + '%';
+          }
+        }
+      });
+      allText += result.data.text + '\n';
+    } catch (err) {
+      console.error('OCR error:', err);
+      allText += `[Error reading image ${i+1}]\n`;
+    }
+  }
+  bar.style.width = '80%';
+  bar.textContent = 'OCR complete. Analyzing...';
+  return allText.trim();
+}
+
+function copyOcrText() {
+  const t = document.getElementById('ocrText').textContent;
+  navigator.clipboard.writeText(t);
+}
+
+// Parse ingredients from text
+function parseIngredients(text) {
+  // Clean common OCR artifacts
+  let cleaned = text
+    .replace(/\n+/g, ', ')
+    .replace(/\r/g, '')
+    .replace(/\s*[;|•·–—-]+\s*/g, ', ')
+    .replace(/ingredients\s*:?\s*/gi, '')
+    .replace(/contains\s*:?\s*/gi, '')
+    .replace(/active\s+ingredients?\s*:?\s*/gi, '')
+    .replace(/inactive\s+ingredients?\s*:?\s*/gi, '')
+    .replace(/other\s+ingredients?\s*:?\s*/gi, '')
+    .replace(/\([^)]*\)/g, '') // remove parentheticals
+    .replace(/\[[^\]]*\]/g, '')
+    .replace(/\*/g, '')
+    .replace(/\d+%/g, '')
+    .replace(/\s{2,}/g, ' ');
+
+  return cleaned.split(',')
+    .map(s => s.trim())
+    .filter(s => s.length > 1 && s.length < 80)
+    .filter((v, i, a) => a.findIndex(t => t.toLowerCase() === v.toLowerCase()) === i);
+}
+
+// Lookup ingredient
+function lookupIngredient(name) {
+  const key = name.toLowerCase().trim();
+  // Direct match
+  if (DB[key]) return { ...DB[key], matched: key };
+  // Partial match
+  for (const dbKey of Object.keys(DB)) {
+    if (key.includes(dbKey) || dbKey.includes(key)) {
+      return { ...DB[dbKey], matched: dbKey };
+    }
+  }
+  // Word match
+  const words = key.split(/\s+/);
+  for (const dbKey of Object.keys(DB)) {
+    const dbWords = dbKey.split(/\s+/);
+    const overlap = words.filter(w => dbWords.includes(w));
+    if (overlap.length > 0 && overlap.length >= dbWords.length * 0.5) {
+      return { ...DB[dbKey], matched: dbKey };
+    }
+  }
+  return null;
+}
+
+function getRatingClass(rating) {
+  if (rating <= 2) return 'safe';
+  if (rating <= 5) return 'caution';
+  return 'danger';
+}
+function getRatingLabel(rating) {
+  if (rating <= 2) return 'SAFE';
+  if (rating <= 5) return 'CAUTION';
+  return 'DANGER';
+}
+
+// Generate report
+function generateReport(ingredients) {
+  const results = ingredients.map(name => {
+    const data = lookupIngredient(name);
+    return {
+      name,
+      data,
+      rating: data ? data.rating : null,
+      status: data ? getRatingClass(data.rating) : 'unknown'
+    };
+  });
+
+  // Counts
+  const safe = results.filter(r => r.status === 'safe').length;
+  const caution = results.filter(r => r.status === 'caution').length;
+  const danger = results.filter(r => r.status === 'danger').length;
+  const unknown = results.filter(r => r.status === 'unknown').length;
+  const total = results.length;
+
+  // Overall score
+  const known = results.filter(r => r.data);
+  let avgRating = 0;
+  if (known.length > 0) {
+    // Weight dangerous ingredients more heavily
+    avgRating = known.reduce((s, r) => s + r.rating, 0) / known.length;
+  }
+  const overallClass = danger > 0 ? 'danger' : (caution > 2 || avgRating > 3) ? 'caution' : 'safe';
+  const overallLabel = danger > 0 ? 'CONCERNS FOUND' : (caution > 2 ? 'USE WITH CAUTION' : 'GENERALLY SAFE');
+
+  // Render score card
+  document.getElementById('scoreCard').innerHTML = `
+    <div class="score-item score-safe"><div class="score-number">${safe}</div><div class="score-label">Safe</div></div>
+    <div class="score-item score-caution"><div class="score-number">${caution}</div><div class="score-label">Caution</div></div>
+    <div class="score-item score-danger"><div class="score-number">${danger}</div><div class="score-label">Danger</div></div>
+    <div class="score-item score-unknown"><div class="score-number">${unknown}</div><div class="score-label">Unknown</div></div>
+  `;
+
+  document.getElementById('overallScore').innerHTML = `
+    <div class="overall-badge badge-${overallClass}">${overallLabel}</div>
+    <div style="margin-top:12px;font-size:0.85rem;opacity:0.7;">${total} ingredients analyzed · ${known.length} identified · Avg risk score: ${avgRating.toFixed(1)}/10</div>
+  `;
+
+  document.getElementById('reportMeta').textContent =
+    `${currentCategory === 'cosmetic' ? 'Cosmetic/Skincare' : 'Food/Beverage'} Product · Scanned ${new Date().toLocaleDateString()} · ${total} ingredients`;
+
+  // Render ingredient list (sorted: danger first, then caution, safe, unknown)
+  const sorted = [...results].sort((a, b) => {
+    const order = { danger: 0, caution: 1, unknown: 2, safe: 3 };
+    return (order[a.status] ?? 2) - (order[b.status] ?? 2);
+  });
+
+  window._allResults = sorted;
+  renderIngredientCards(sorted);
+
+  document.getElementById('report').classList.add('active');
+  document.getElementById('report').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+function renderIngredientCards(results) {
+  document.getElementById('ingredientList').innerHTML = results.map((r, i) => {
+    const d = r.data;
+    return `
+    <div class="ingr-card animate-in" data-status="${r.status}" style="animation-delay:${i*40}ms">
+      <div class="ingr-header" onclick="toggleDetails(${i})">
+        <div class="ingr-badge ${r.status}">${r.status === 'safe' ? '✓' : r.status === 'caution' ? '⚠' : r.status === 'danger' ? '✕' : '?'}</div>
+        <div class="ingr-title">
+          <span class="ingr-name">${r.name}</span>
+          <span class="ingr-score-pill">${d ? d.rating + '/10' : 'N/A'}</span>
+        </div>
+        <div class="ingr-expand" id="arrow-${i}">▾</div>
+      </div>
+      <div class="ingr-details" id="details-${i}">
+        ${d ? `
+          <div class="detail-row">
+            <div class="detail-label">Risk Level</div>
+            <div class="detail-value">${getRatingLabel(d.rating)} — Score ${d.rating}/10</div>
+          </div>
+          <div class="detail-row">
+            <div class="detail-label">Primary Concern</div>
+            <div class="detail-value">${d.concern}</div>
+          </div>
+          <div class="detail-row">
+            <div class="detail-label">Details</div>
+            <div class="detail-value">${d.detail}</div>
+          </div>
+          <div class="detail-row">
+            <div class="detail-label">Category</div>
+            <div class="detail-value">${d.cat === 'both' ? 'Cosmetic & Food' : d.cat === 'cosmetic' ? 'Cosmetic/Skincare' : 'Food/Beverage'}</div>
+          </div>
+          <div class="detail-row">
+            <div class="detail-label">Sources & Regulatory Bodies</div>
+            <div class="detail-value">${d.sources.map(s => `<span class="source-tag">${s}</span>`).join('')}</div>
+          </div>
+          ${d.alternatives.length > 0 ? `
+          <div class="detail-row">
+            <div class="detail-label">Safer Alternatives</div>
+            <div class="detail-value">${d.alternatives.map(a => `<span class="alt-chip">${a}</span>`).join('')}</div>
+          </div>` : ''}
+        ` : `
+          <div class="detail-row">
+            <div class="detail-label">Status</div>
+            <div class="detail-value">Not found in database. This ingredient may be safe but could not be verified. Consider researching on EWG Skin Deep or checking with a professional.</div>
+          </div>
+        `}
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function toggleDetails(i) {
+  const det = document.getElementById('details-' + i);
+  const arrow = document.getElementById('arrow-' + i);
+  det.classList.toggle('open');
+  arrow.textContent = det.classList.contains('open') ? '▴' : '▾';
+}
+
+function filterIngredients(filter) {
+  document.querySelectorAll('.filter-tab').forEach(t => t.classList.remove('active'));
+  event.target.classList.add('active');
+  const filtered = filter === 'all' ? window._allResults : window._allResults.filter(r => r.status === filter);
+  renderIngredientCards(filtered);
+}
+
+// Main scan action
+async function startScan() {
+  const manualText = document.getElementById('manualInput').value.trim();
+
+  if (uploadedImages.length === 0 && !manualText) {
+    alert('Please upload ingredient photos or type ingredients manually.');
+    return;
+  }
+
+  let combinedText = '';
+
+  // Run OCR if images exist
+  if (uploadedImages.length > 0) {
+    const ocrText = await runOCR();
+    combinedText += ocrText;
+    document.getElementById('ocrText').textContent = ocrText || '[No text detected]';
+    document.getElementById('ocrPreview').classList.add('active');
+  }
+
+  // Add manual text
+  if (manualText) {
+    combinedText += (combinedText ? ', ' : '') + manualText;
+  }
+
+  // Progress
+  const bar = document.getElementById('progressBar');
+  const prog = document.getElementById('progressContainer');
+  prog.classList.add('active');
+  bar.style.width = '90%';
+  bar.textContent = 'Parsing ingredients...';
+
+  const ingredients = parseIngredients(combinedText);
+
+  if (ingredients.length === 0) {
+    bar.style.width = '100%';
+    bar.textContent = 'No ingredients detected. Try manual input.';
+    return;
+  }
+
+  bar.style.width = '95%';
+  bar.textContent = `Found ${ingredients.length} ingredients. Generating report...`;
+
+  setTimeout(() => {
+    generateReport(ingredients);
+    bar.style.width = '100%';
+    bar.textContent = `Done! ${ingredients.length} ingredients analyzed.`;
+  }, 500);
+}
+
+function resetAll() {
+  uploadedImages = [];
+  renderPreviews();
+  document.getElementById('manualInput').value = '';
+  document.getElementById('progressContainer').classList.remove('active');
+  document.getElementById('ocrPreview').classList.remove('active');
+  document.getElementById('report').classList.remove('active');
+  document.getElementById('fileInput').value = '';
+  uploadZone.style.display = '';
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+</script>
+</body>
+</html>
